@@ -815,7 +815,7 @@ async function callGeminiAPI(messages: any[], env: Env, tools?: any[]): Promise<
   const bodyPayload: any = {
     model: "gemini-3.5-flash-lite",
     messages: formattedMessages,
-    reasoning_effort: "minimal",
+    reasoning_effort: "low",
     max_tokens: 1536
   };
 
