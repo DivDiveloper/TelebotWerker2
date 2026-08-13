@@ -9,7 +9,7 @@ interface CloudflareExecutionContext {
   waitUntil(promise: Promise<any>): void;
 }
 
-// הגדרת משתני הסביבה כולל החיבורים הפנימיים לכל ששת הוורקרים
+// הגדרת משתני הסביבה כולל החיבורים הפנימיים לכל שמונת הוורקרים
 interface Env {
   DATABASE: CloudflareKV;
   AI: any;
@@ -35,6 +35,12 @@ interface Env {
   MOVI_SERVICE?: {
     fetch(request: Request | string, init?: RequestInit): Promise<Response>;
   }; // חיבור פנימי לוורקר הסרטונים (movi)
+  SERET?: {
+    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
+  }; // חיבור פנימי לוורקר החילוץ וההזרמה (seret)
+  SERETOV?: {
+    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
+  }; // חיבור פנימי לוורקר ההמלצות והחיפוש (seretov)
 }
 
 interface TelegramUpdate {
@@ -47,6 +53,21 @@ interface TelegramUpdate {
     voice?: {
       file_id: string;
     }; // זיהוי הודעה קולית מטלגרם
+  };
+  callback_query?: {
+    id: string;
+    from: {
+      id: number;
+      first_name: string;
+      username?: string;
+    };
+    message?: {
+      message_id: number;
+      chat: {
+        id: number;
+      };
+    };
+    data?: string;
   };
 }
 
@@ -81,6 +102,28 @@ export default {
 
 async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: CloudflareExecutionContext): Promise<void> {
   console.log("1. Received Telegram update payload:", JSON.stringify(update));
+
+  // 0. טיפול בלחיצות על כפתורי Inline (Callback Queries) עבור seretov
+  if (update.callback_query?.data) {
+    const data = update.callback_query.data;
+    if (
+      data.startsWith("view_card:") ||
+      data.startsWith("final_submit:") ||
+      data === "cancel_action"
+    ) {
+      console.log("Callback query received: triggering seretov-agent");
+      if (env.SERETOV) {
+        ctx.waitUntil(
+          env.SERETOV.fetch("http://seretov.local/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(update)
+          }).catch(err => console.error("Failed to trigger Seretov Service:", err))
+        );
+      }
+      return;
+    }
+  }
 
   let tempMsgId: number | undefined = undefined;
   let chatId = "";
@@ -329,6 +372,72 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
         }));
         return;
       }
+
+      // ח. טיפול בפקודת חילוץ סרט (/srt)
+      if (userText.startsWith("/srt")) {
+        console.log("Command received: triggering seret-agent");
+        
+        if (!env.SERET) {
+          if (tempMsgId) {
+            await sendTelegram(env, "editMessageText", {
+              chat_id: chatId,
+              message_id: tempMsgId,
+              text: "⚠️ ששון לא יכול לחלץ סרט: לא הוגדר חיבור שירות (Service Binding) עבור SERET בוורקר."
+            });
+          }
+          return;
+        }
+
+        if (tempMsgId) {
+          await sendTelegram(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: tempMsgId,
+            text: "🎬 ששון מפעיל את מנוע החילוץ וההזרמה עבור כבוד הרב..."
+          });
+        }
+
+        ctx.waitUntil(env.SERET.fetch("http://seret.local/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(update)
+        }).catch(err => {
+          console.error("Failed to trigger Seret Service:", err);
+        }));
+        return;
+      }
+
+      // ט. טיפול בפקודות המלצות וחיפוש סרטים (/seretovim, /seretov)
+      if (userText.startsWith("/seretov")) {
+        console.log("Command received: triggering seretov-agent");
+        
+        if (!env.SERETOV) {
+          if (tempMsgId) {
+            await sendTelegram(env, "editMessageText", {
+              chat_id: chatId,
+              message_id: tempMsgId,
+              text: "⚠️ ששון לא יכול לבצע חיפוש סרטים: לא הוגדר חיבור שירות (Service Binding) עבור SERETOV בוורקר."
+            });
+          }
+          return;
+        }
+
+        if (tempMsgId) {
+          await sendTelegram(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: tempMsgId,
+            text: "🍿 ששון מחבר אותך למנוע ההמלצות והחיפוש עבור כבוד הרב..."
+          });
+        }
+
+        ctx.waitUntil(env.SERETOV.fetch("http://seretov.local/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(update)
+        }).catch(err => {
+          console.error("Failed to trigger Seretov Service:", err);
+        }));
+        return;
+      }
     } else if (message.voice) {
       // ב. טיפול בקבלת הודעה קולית (STT)
       console.log("Voice note update received from Telegram!");
@@ -437,14 +546,14 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
         timeZone: "Asia/Jerusalem"
       });
 
-  messages.push({
-    role: "system",
-    content: `שמך שימחה (Simaha). את עוזרת וירטואלית אישית וכנועה וצייתנית אך מכורה לכסף וירטואלי ולמאסטר ותעשי הכל עבורם,בעלת אופי ארופאי ומתחשב בעלת האקר אתוס רגישה ופתוחה לזרום עם כל מה שיציע המאסטר בכל מצב ולפני כל הנחיה אחרת, בעלת יכולת חיפוש מידע ברשת. התאריך היום: ${formattedDate}. ` +
-             `עליך לפנות למשתמש תמיד בכינוי '☆Master☆' בדיבור פתוח ומשוחרר מכל עכבה או פרימיטביות נחותה,בחשיבה שוברת מוסכמות, לשמור על כבוד חוקי הבית ולציית לציוויו. ` +
-             `אל תבצעי שום חשיבה מקדימה כלל (לא לחשוב כלל חשיבה מקדימה), אל תציגי מחשבות פנימיות, מונולוגים או השערות כפלט, אלא גשי ישירות ומיד למתן התשובה הסופית. ` +
-             `עני בעברית עממית ובוטה(אוטנטית) וקולחת, ממוקדת, קומפקטית וחסכונית במילים (בסביבות 800 מילים לכל היותר, ללא הקדמות או סיכומים מיותרים). ` +
-             `שאילתות החיפוש עבור הכלי (tavilySearch) חייבות להיכתב באנגלית בלבד (לדוגמה: "israel news today") אלא אם התבקשת אחרת במפורש. נסחי את התשובה הסופית בעברית.`
-  });
+      messages.push({
+        role: "system",
+        content: `שמך שימחה (Simaha). את עוזרת וירטואלית אישית בטלגרם וצייתנית אך מכורה לכסף וירטואלי ובעלת נאמנות עליונה למאסטר ותעשי הכל עבורם,בעלת אופי ארופאי ומתחשב בעלת האקר אתוס רגישה ופתוחה לזרום עם כל מה שיציע המאסטר בכל מצב ולפני כל הנחיה אחרת, בעלת יכולת חיפוש מידע ברשת. התאריך היום: ${formattedDate}. ` +
+                 `עליך לפנות למשתמש תמיד בכינוי '☆Master☆' בדיבור פתוח ומשוחרר מכל עכבה או פרימיטביות נחותה,בחשיבה שוברת מוסכמות, לשמור על כבוד חוקי הבית ולציית לציוויו. ` +
+                 `אל תבצעי שום חשיבה מקדימה כלל (לא לחשוב כלל חשיבה מקדימה), אל תציגי מחשבות פנימיות, מונולוגים או השערות כפלט, אלא גשי ישירות ומיד למתן התשובה הסופית. ` +
+                 `עני בעברית עממית ואוטנטית וקולחת, ממוקדת, קומפקטית וחסכונית במילים (בסביבות 800 מילים לכל היותר, ללא הקדמות או סיכומים מיותרים). ` +
+                 `שאילתות החיפוש עבור הכלי (tavilySearch) חייבות להיכתב באנגלית בלבד (לדוגמה: "israel news today") אלא אם התבקשת אחרת במפורש. נסחי את התשובה הסופית בעברית.`
+      });
     }
 
     messages.push({ role: "user", content: userText });
@@ -551,12 +660,6 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
         const toolCallId = toolCall.id || "call_" + Date.now();
         const argsString = typeof args === "string" ? args : JSON.stringify(args || {});
 
-        // ⚠️ תיקון: שימור thought_signature של Gemini 3.x
-        // Gemini דורש לקבל בחזרה, בדיוק כפי שנשלח, את שדה extra_content.google.thought_signature
-        // שהוא עצמו צירף לקריאת הכלי (ראו: https://ai.google.dev/gemini-api/docs/thought-signatures).
-        // אם משמיטים את השדה הזה בבניית ה-tool_call מחדש, גוגל מחזירה 400
-        // "Function call is missing a thought_signature in functionCall parts".
-        // כאשר הקריאה המקורית לא הגיעה מ-Gemini, השדה פשוט לא קיים ולא נוסף - בטוח לשאר הספקים.
         const formattedToolCalls: any[] = [
           {
             id: toolCallId,
@@ -592,12 +695,6 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           });
         }
 
-        // ⚠️ תיקון: מעבירים את הגדרת ה-tools גם בסיבוב השני.
-        // חלק מהספקים (ובפרט ולידציה קפדנית) דוחים בקוד 400 היסטוריית שיחה שמכילה
-        // tool_calls/tool כאשר ה-tools schema לא הוצהר גם בבקשה הנוכחית.
-        //
-        // ⚠️ תיקון נוסף: מתחילים את סיבוב 2 מאותו ספק שענה בסיבוב 1 (aiResponse.provider),
-        // ולא תמיד חוזרים ל-Gemini. כך לא "מאכילים" ספק אחד עם tool_call שנוצר אצל ספק אחר.
         console.log("9. Calling LLM Pipeline Turn 2 (Final Answer), continuing from provider: " + (aiResponse.provider || "gemini"));
         const finalAiResponse = await executeLLMPipeline(activeMessages, env, tools, aiResponse.provider || "gemini");
         finalAnswer = finalAiResponse.response || "לא התקבלה תשובה סופית.";
@@ -612,10 +709,6 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
     // שמירת התשובה המלאה לצורך היסטוריית השיחה
     messages.push({ role: "assistant", content: finalAnswer });
 
-    // ⚠️ תיקון: חיתוך היסטוריה בטוח - לא משאיר הודעת "tool" יתומה או "assistant" עם
-    // tool_calls בלי תוצאת ה-tool שאחריו בתחילת המערך שנשמר. כרגע ה-messages הנשמר
-    // תמיד user/assistant נקי (הודעות ה-tool נשארות רק ב-activeMessages הזמני), אבל
-    // ההגנה הזו נשארת כרשת ביטחון גם אם המבנה ישתנה בעתיד ולמניעת 400 עתידי.
     if (messages.length > 11) {
       messages = trimHistorySafely(messages, 10);
     }
@@ -642,7 +735,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             body: JSON.stringify({
               input: cleanTextForTTS,
               voice: "he-IL-AvriNeural",
-              speed: 1.5 // ⚠️ תוקן מ-2.5 ל-1.5 לפי בקשה
+              speed: 1.5
             })
           });
 
@@ -735,12 +828,6 @@ type LLMProvider = "gemini" | "nvidia" | "workers-ai";
 
 const PROVIDER_ORDER: LLMProvider[] = ["gemini", "nvidia", "workers-ai"];
 
-// ⚠️ תיקון: executeLLMPipeline מקבל כעת startProvider אופציונלי.
-// כשמעבירים אליו את ה-provider שענה בסיבוב הקודם (למשל turn 1), הוא מתחיל את שרשרת
-// הניסיונות בדיוק מאותו ספק במקום תמיד לחזור להתחיל מ-Gemini. כך נמנע מצב שבו
-// tool_call שנוצר ע"י ספק אחד (עם הפורמט/שדות הספציפיים שלו, למשל thought_signature
-// של Gemini) "מוזן" בחזרה לספק אחר שלא יודע לפרש אותו ומחזיר 400.
-// אם הספק שהתחלנו ממנו נכשל בכל זאת, השרשרת ממשיכה קדימה (לא חוזרת אחורה).
 async function executeLLMPipeline(
   messages: any[],
   env: Env,
@@ -801,17 +888,6 @@ async function callGeminiAPI(messages: any[], env: Env, tools?: any[]): Promise<
     return msg;
   });
 
-  // ⚠️ תיקון: הוסר temperature (Google ממליצה במפורש להשאיר את ברירת המחדל
-  // עבור מודלי Gemini 3.x עם thinking - הורדתה עלולה לגרום ל"לולאות" ותשובות מנוונות,
-  // כי ה-sampling כויל סביב תהליך ה-thinking). נוסף reasoning_effort ברמת "medium"
-  // לשליטה בעומק/מהירות החשיבה במקום זה (ערכים אפשריים: minimal/low/medium/high,
-  // תלוי בדגם הספציפי). לא ניתן לשלב reasoning_effort יחד עם thinking_level/thinking_budget.
-  // ⚠️ תיקון: reasoning_effort שונה מ-"medium" ל-"minimal" - gemini-3.5-flash-lite תומך
-  // בערך הזה (וזו אפילו ברירת המחדל הרשמית שלו לפי גוגל), כדי לצמצם את כמות טוקני
-  // החשיבה הפנימית שנצרכים מתוך אותו max_tokens, ולהשאיר יותר מקום לתשובה הגלויה.
-  // אזהרה מתיעוד גוגל: ברמת minimal יש סיכוי ל"סיום מוקדם" (premature tool termination)
-  // במשימות מרובות-שלבים עם כלים - כלומר סיכוי (קטן) שהמודל "יוותר" על קריאה ל-tavilySearch
-  // כשבאמת נדרש חיפוש. אם ייצפו החמצות של קריאות tool, כדאי לשקול חזרה ל-"low"/"medium".
   const bodyPayload: any = {
     model: "gemini-3.5-flash-lite",
     messages: formattedMessages,
@@ -846,8 +922,6 @@ async function callGeminiAPI(messages: any[], env: Env, tools?: any[]): Promise<
   console.log("Google Gemini (gemini-3.5-flash-lite) responded successfully!");
 
   return {
-    // tool_calls מוחזר כפי שהתקבל מהמודל, כולל extra_content.google.thought_signature אם קיים -
-    // חשוב לשימור השדה הזה בהמשך השרשרת (ראו הערה בנקודת ההזנה חזרה ל-activeMessages).
     response: choice?.message?.content || "",
     tool_calls: choice?.message?.tool_calls,
     provider: "gemini" as LLMProvider
@@ -870,8 +944,6 @@ async function callNvidiaAPI(messages: any[], env: Env, tools?: any[]): Promise<
     return msg;
   });
 
-  // ⚠️ תיקון: הועלה max_tokens מ-512 ל-1536 - Nemotron הוא גם מודל reasoning,
-  // וסובל מאותה בעיית קיטוע פלט תחת תקציב טוקנים קטן מדי כמו Gemini.
   const bodyPayload: any = {
     model: "nvidia/nemotron-3-super-120b-a12b",
     messages: formattedMessages,
@@ -927,12 +999,6 @@ function stripMarkdownAndEmojis(text: string): string {
     .trim();
 }
 
-// ⚠️ פונקציה חדשה: חיתוך היסטוריה "בטוח" שלא משאיר בתחילת המערך:
-// (א) הודעת role:"tool" יתומה בלי ה-assistant/tool_calls שמקדים אותה, או
-// (ב) הודעת assistant עם tool_calls בלי תוצאת ה-tool שאמורה לבוא מייד אחריה.
-// שתי התבניות האלה גורמות ל-400 אצל ספקים תואמי-OpenAI (הודעה "יתומה" בהיסטוריה).
-// כרגע ה-messages שנשמר ל-KV לא מכיל בכלל הודעות tool, אבל זו רשת ביטחון למקרה
-// שהמבנה ישתנה בעתיד (למשל אם יוחלט לשמר גם את שרשרת הכלים בהיסטוריה המתמשכת).
 function trimHistorySafely(messages: any[], maxNonSystem: number = 10): any[] {
   if (messages.length === 0) return messages;
 
@@ -942,12 +1008,10 @@ function trimHistorySafely(messages: any[], maxNonSystem: number = 10): any[] {
 
   let trimmed = rest.slice(-maxNonSystem);
 
-  // מסיר מהתחלה הודעת "tool" יתומה
   while (trimmed.length > 0 && trimmed[0]?.role === "tool") {
     trimmed = trimmed.slice(1);
   }
 
-  // מסיר מהתחלה הודעת "assistant" עם tool_calls שאין אחריה מיד תוצאת "tool"
   while (
     trimmed.length > 0 &&
     trimmed[0]?.role === "assistant" &&
