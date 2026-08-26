@@ -14,7 +14,9 @@ interface Env {
   DATABASE: CloudflareKV;
   AI: any;
   TELEGRAM_BOT_TOKEN: string;
-  TAVILY_API_KEY: string;
+  SEARCH?: {
+    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
+  }; // חיבור פנימי לוורקר החיפוש (Search Worker)
   GEMINI_API_KEY?: string; // מפתח API ישיר של גוגל ג'מיני
   NVIDIA_API_KEY?: string; // מפתח API של NVIDIA
   TTS_SERVICE?: {
@@ -516,10 +518,6 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
       }
     }
 
-    if (!env.TAVILY_API_KEY) {
-      throw new Error("TAVILY_API_KEY is missing in environment variables");
-    }
-
     // קריאת היסטוריית השיחה מה-KV
     console.log("5. Reading chat history from KV...");
     const rawHistory = await env.DATABASE.get(chatId);
@@ -622,38 +620,39 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           });
         }
 
-        // ביצוע החיפוש ב-Tavily
-        console.log("8. Performing Tavily Search API call...");
+        // Search now handled by Search Worker via Service Binding
+        console.log("8. Performing Search Worker API call...");
         let searchResultsStr = "";
         try {
-          const tavilyRes = await fetch("https://api.tavily.com/search", {
+          if (!env.SEARCH) {
+            throw new Error("SEARCH binding is missing in Main Worker.");
+          }
+          const searchRes = await env.SEARCH.fetch("http://search.local/", {
             method: "POST",
             headers: {
-              "Content-Type": "application/json",
-              "Authorization": "Bearer " + env.TAVILY_API_KEY
+              "Content-Type": "application/json"
             },
             body: JSON.stringify({
-              query: searchQuery,
-              max_results: 5
+              query: searchQuery
             }),
             signal: AbortSignal.timeout(15000)
           });
 
-          console.log("Tavily response status: " + tavilyRes.status);
+          console.log("Search response status: " + searchRes.status);
 
-          if (tavilyRes.ok) {
-            const tavilyData = await tavilyRes.json() as { results?: TavilyResult[] };
-            const results = tavilyData.results || [];
+          if (searchRes.ok) {
+            const searchData = await searchRes.json() as { results?: TavilyResult[] };
+            const results = searchData.results || [];
             searchResultsStr = results
               .map((r: TavilyResult) => "Title: " + r.title + "\nURL: " + r.url + "\nContent: " + r.content)
               .join("\n\n");
-            console.log("Tavily returned search results: " + results.length);
+            console.log("Search returned search results: " + results.length);
           } else {
-            throw new Error("Tavily returned status " + tavilyRes.status);
+            throw new Error("Search returned status " + searchRes.status);
           }
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : String(err);
-          console.error("Tavily Search call failed or timed out: " + errMsg);
+          console.error("Search call failed or timed out: " + errMsg);
           searchResultsStr = "שגיאת חיפוש: החיפוש ברשת נכשל או לקח זמן רב מדי עקב עומס זמני. אנא השב לכבוד הרב על בסיס הידע הקיים שלך בלבד ללא תוצאות חיפוש חיות.";
         }
 
