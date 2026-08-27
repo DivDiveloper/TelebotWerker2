@@ -1,0 +1,44 @@
+name = "simha-main-worker"
+main = "src/index.ts"
+compatibility_date = "2024-03-01"
+
+
+[[kv_namespaces]]
+binding = "DATABASE"
+id = "e0c08d135581473b8bd1f2c33ddab7cb"
+
+[ai]
+binding = "AI"
+
+# Service Bindings - וודא ששמות הוורקרים (service) תואמים לשמות בפועל אצלך
+[[services]]
+binding = "TTS_SERVICE"
+service = "ttss"
+
+[[services]]
+binding = "STT_SERVICE"
+service = "sstt"
+
+[[services]]
+binding = "NEWS_SERVICE"
+service = "news"
+
+[[services]]
+binding = "ZMAN_SERVICE"
+service = "zman"
+
+[[services]]
+binding = "LNEWS_SERVICE"
+service = "lnews"
+
+[[services]]
+binding = "MOVI_SERVICE"
+service = "movi"
+
+[[services]]
+binding = "SERET"
+service = "seret"
+
+[[services]]
+binding = "SERETOV"
+service = "seretov"
