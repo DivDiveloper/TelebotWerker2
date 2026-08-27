@@ -1,89 +1,50 @@
-// הגדרת ממשקים מקומיים למניעת תלות בטיפוסים הגלובליים של קלאודפלר
-interface CloudflareKV {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
-  delete(key: string): Promise<void>;
+// הגדרת ממשקים מקומיים למניעת תלות בטיפוסים הגלובליים של קלאודפלר 
+interface CloudflareKV { 
+  get(key: string): Promise<string | null>; 
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>; 
+  delete(key: string): Promise<void>; 
 }
 
-interface CloudflareExecutionContext {
-  waitUntil(promise: Promise<any>): void;
-}
+interface CloudflareExecutionContext { waitUntil(promise: Promise<any>): void; }
 
-// הגדרת משתני הסביבה כולל החיבורים הפנימיים לכל שמונת הוורקרים
+// הגדרת משתני הסביבה כולל החיבורים הפנימיים לכל שמונת הוורקרים 
 interface Env {
-  DATABASE: CloudflareKV;
-  AI: any;
-  TELEGRAM_BOT_TOKEN: string;
-  SEARCH?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר החיפוש (Search Worker)
-  GEMINI_API_KEY?: string; // מפתח API ישיר של גוגל ג'מיני
-  NVIDIA_API_KEY?: string; // מפתח API של NVIDIA
-  TTS_SERVICE?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר ה-TTS (ttss)
-  STT_SERVICE?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר ה-STT (sstt)
-  NEWS_SERVICE?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר ה-News (news)
-  ZMAN_SERVICE?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר ה-Zmanים (zman)
-  LNEWS_SERVICE?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר השידורים החיים (lnews)
-  MOVI_SERVICE?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר הסרטונים (movi)
-  SERET?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר החילוץ וההזרמה (seret)
-  SERETOV?: {
-    fetch(request: Request | string, init?: RequestInit): Promise<Response>;
-  }; // חיבור פנימי לוורקר ההמלצות והחיפוש (seretov)
+  DATABASE: CloudflareKV; 
+  AI: any; 
+  TELEGRAM_BOT_TOKEN: string; 
+  TAVILY_API_KEY: string; 
+  GEMINI_API_KEY?: string; 
+  NVIDIA_API_KEY?: string; 
+  TTS_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  STT_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  NEWS_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  ZMAN_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  LNEWS_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  MOVI_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  SERET?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  SERETOV?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
 }
 
-interface TelegramUpdate {
-  message?: {
-    message_id: number;
-    chat: {
-      id: number;
-    };
-    text?: string;
-    voice?: {
-      file_id: string;
-    }; // זיהוי הודעה קולית מטלגרם
-  };
-  callback_query?: {
-    id: string;
-    from: {
-      id: number;
-      first_name: string;
-      username?: string;
-    };
-    message?: {
-      message_id: number;
-      chat: {
-        id: number;
-      };
-    };
-    data?: string;
-  };
+interface TelegramUpdate { 
+  message?: { 
+    message_id: number; 
+    chat: { id: number; }; 
+    text?: string; 
+    voice?: { file_id: string; }; 
+  }; 
+  callback_query?: { 
+    id: string; 
+    from: { id: number; first_name: string; username?: string; }; 
+    message?: { message_id: number; chat: { id: number; }; }; 
+    data?: string; 
+  }; 
 }
 
-interface TavilyResult {
-  title: string;
-  url: string;
-  content: string;
-}
+interface TavilyResult { title: string; url: string; content: string; }
 
-export default {
-  async fetch(request: Request, env: Env, ctx: CloudflareExecutionContext): Promise<Response> {
-    if (request.method !== "POST") {
-      return new Response("Method Not Allowed", { status: 405 });
-    }
+export default { 
+  async fetch(request: Request, env: Env, ctx: CloudflareExecutionContext): Promise<Response> { 
+    if (request.method !== "POST") { return new Response("Method Not Allowed", { status: 405 }); }
 
     try {
       const update = await request.json() as TelegramUpdate;
@@ -99,44 +60,37 @@ export default {
       console.error("Error receiving webhook request:", err);
       return new Response("OK", { status: 200 });
     }
-  }
+  } 
 };
 
-async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: CloudflareExecutionContext): Promise<void> {
+async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: CloudflareExecutionContext): Promise<void> { 
   console.log("1. Received Telegram update payload:", JSON.stringify(update));
 
-  // 0. טיפול בלחיצות על כפתורי Inline (Callback Queries) עבור seretov
-  if (update.callback_query?.data) {
-    const data = update.callback_query.data;
-    if (
-      data.startsWith("view_card:") ||
-      data.startsWith("final_submit:") ||
-      data === "cancel_action"
-    ) {
-      console.log("Callback query received: triggering seretov-agent");
-      if (env.SERETOV) {
+  // 0. טיפול בלחיצות על כפתורי Inline (Callback Queries) עבור seretov 
+  if (update.callback_query?.data) { 
+    const data = update.callback_query.data; 
+    if (data.startsWith("view_card:") || data.startsWith("final_submit:") || data === "cancel_action") { 
+      console.log("Callback query received: triggering seretov-agent"); 
+      if (env.SERETOV) { 
         ctx.waitUntil(
-          env.SERETOV.fetch("http://seretov.local/", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(update)
-          }).catch(err => console.error("Failed to trigger Seretov Service:", err))
-        );
-      }
-      return;
-    }
+          env.SERETOV.fetch("http://seretov.local/", { 
+            method: "POST", 
+            headers: { "Content-Type": "application/json" }, 
+            body: JSON.stringify(update) 
+          }).catch(err => console.error("Failed to trigger Seretov Service:", err)) 
+        ); 
+      } 
+      return; 
+    } 
   }
 
-  let tempMsgId: number | undefined = undefined;
+  let tempMsgId: number | undefined = undefined; 
   let chatId = "";
 
-  try {
-    const message = update.message;
-    if (!message) {
-      console.log("Aborting: Update does not contain a message object.");
-      return;
-    }
-    
+  try { 
+    const message = update.message; 
+    if (!message) { console.log("Aborting: Update does not contain a message object."); return; }
+
     // בדיקה האם ההודעה מכילה טקסט או הודעה קולית (עבור STT)
     if (!message.text && !message.voice) {
       console.log("Aborting: Message contains neither text nor voice.");
@@ -155,7 +109,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
     console.log("3. Sending initial 'thinking' message to Telegram...");
     const thinkingMsg = await sendTelegram(env, "sendMessage", {
       chat_id: chatId,
-      text: "🔍 מעבד את פניית כבוד הרב..."
+      text: "🔍 מעבד את פניית הקבוצה..."
     });
 
     if (!thinkingMsg || !thinkingMsg.ok) {
@@ -181,7 +135,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🗑️ היסטוריית השיחה נמחקה בהצלחה עבור כבוד הרב. ששון מוכן להתחיל מחדש."
+            text: "🗑️ היסטוריית השיחה נמחקה בהצלחה עבור הקבוצה. שימחה מוכנה להתחיל מחדש."
           });
         }
         return;
@@ -195,7 +149,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🔇 שירות ההודעות הקוליות (TTS) כובה עבור כבוד הרב. מעתה ששון ישיב בכתב בלבד."
+            text: "🔇 שירות ההודעות הקוליות (TTS) כובה עבור הקבוצה. מעתה שימחה תשיב בכתב בלבד."
           });
         }
         return;
@@ -209,7 +163,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🔊 שירות ההודעות הקוליות (TTS) הופעל עבור כבוד הרב. מעתה ששון ישלח גם הודעה קולית."
+            text: "🔊 שירות ההודעות הקוליות (TTS) הופעל עבור הקבוצה. מעתה שימחה תשלח גם הודעה קולית."
           });
         }
         return;
@@ -223,7 +177,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🔇 שירות הזיהוי הקולי (STT) כובה עבור כבוד הרב. מעתה ששון יקבל הודעות טקסט בלבד."
+            text: "🔇 שירות הזיהוי הקולי (STT) כובה עבור הקבוצה. מעתה שימחה תקבל הודעות טקסט בלבד."
           });
         }
         return;
@@ -237,7 +191,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🔊 שירות הזיהוי הקולי (STT) הופעל עבור כבוד הרב. מעתה ששון יפענח גם הודעות קוליות."
+            text: "🔊 שירות הזיהוי הקולי (STT) הופעל עבור הקבוצה. מעתה שימחה תפענח גם הודעות קוליות."
           });
         }
         return;
@@ -252,7 +206,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             await sendTelegram(env, "editMessageText", {
               chat_id: chatId,
               message_id: tempMsgId,
-              text: "⚠️ ששון לא יכול למשוך חדשות: לא הוגדר חיבור שירות (Service Binding) עבור NEWS_SERVICE בוורקר."
+              text: "⚠️ שימחה לא יכולה למשוך חדשות: לא הוגדר חיבור שירות (Service Binding) עבור NEWS_SERVICE בוורקר."
             });
           }
           return;
@@ -262,7 +216,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "📰 ששון אוסף ומסנן את מבזקי החדשות האחרונים עבור כבוד הרב..."
+            text: "📰 שימחה אוספת ומסננת את מבזקי החדשות האחרונים עבור הקבוצה..."
           });
         }
 
@@ -285,7 +239,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             await sendTelegram(env, "editMessageText", {
               chat_id: chatId,
               message_id: tempMsgId,
-              text: "⚠️ ששון לא יכול למשוך זמנים: לא הוגדר חיבור שירות (Service Binding) עבור ZMAN_SERVICE בוורקר."
+              text: "⚠️ שימחה לא יכולה למשוך זמנים: לא הוגדר חיבור שירות (Service Binding) עבור ZMAN_SERVICE בוורקר."
             });
           }
           return;
@@ -295,7 +249,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "📊 ששון אוסף את נתוני מזג האוויר וזמני ההלכה עבור כבוד הרב..."
+            text: "📊 שימחה אוספת את נתוני מזג האוויר וזמני ההלכה עבור הקבוצה..."
           });
         }
 
@@ -318,7 +272,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             await sendTelegram(env, "editMessageText", {
               chat_id: chatId,
               message_id: tempMsgId,
-              text: "⚠️ ששון לא יכול לבדוק שידור חי: לא הוגדר חיבור שירות (Service Binding) עבור LNEWS_SERVICE בוורקר."
+              text: "⚠️ שימחה לא יכולה לבדוק שידור חי: לא הוגדר חיבור שירות (Service Binding) עבור LNEWS_SERVICE בוורקר."
             });
           }
           return;
@@ -328,7 +282,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "📺 ששון בודק שידורים חיים בערוץ 14 וב-i24NEWS עבור כבוד הרב..."
+            text: "📺 שימחה בודקת שידורים חיים בערוץ 14 וב-i24NEWS עבור הקבוצה..."
           });
         }
 
@@ -351,7 +305,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             await sendTelegram(env, "editMessageText", {
               chat_id: chatId,
               message_id: tempMsgId,
-              text: "⚠️ ששון לא יכול למשוך סרטון: לא הוגדר חיבור שירות (Service Binding) עבור MOVI_SERVICE בוורקר."
+              text: "⚠️ שימחה לא יכולה למשוך סרטון: לא הוגדר חיבור שירות (Service Binding) עבור MOVI_SERVICE בוורקר."
             });
           }
           return;
@@ -361,7 +315,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🎬 ששון מחפש ומסנן את הסרטון החדש מ-24 השעות האחרונות עבור כבוד הרב..."
+            text: "🎬 שימחה מחפשת ומסננת את הסרטון החדש מ-24 השעות האחרונות עבור הקבוצה..."
           });
         }
 
@@ -384,7 +338,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             await sendTelegram(env, "editMessageText", {
               chat_id: chatId,
               message_id: tempMsgId,
-              text: "⚠️ ששון לא יכול לחלץ סרט: לא הוגדר חיבור שירות (Service Binding) עבור SERET בוורקר."
+              text: "⚠️ שימחה לא יכולה לחלץ סרט: לא הוגדר חיבור שירות (Service Binding) עבור SERET בוורקר."
             });
           }
           return;
@@ -394,7 +348,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🎬 ששון מפעיל את מנוע החילוץ וההזרמה עבור כבוד הרב..."
+            text: "🎬 שימחה מפעילה את מנוע החילוץ וההזרמה עבור הקבוצה..."
           });
         }
 
@@ -417,7 +371,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             await sendTelegram(env, "editMessageText", {
               chat_id: chatId,
               message_id: tempMsgId,
-              text: "⚠️ ששון לא יכול לבצע חיפוש סרטים: לא הוגדר חיבור שירות (Service Binding) עבור SERETOV בוורקר."
+              text: "⚠️ שימחה לא יכולה לבצע חיפוש סרטים: לא הוגדר חיבור שירות (Service Binding) עבור SERETOV בוורקר."
             });
           }
           return;
@@ -427,7 +381,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🍿 ששון מחבר אותך למנוע ההמלצות והחיפוש עבור כבוד הרב..."
+            text: "🍿 שימחה מחברת אותך למנוע ההמלצות והחיפוש עבור הקבוצה..."
           });
         }
 
@@ -450,7 +404,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🔇 כבוד הרב שלח הודעה קולית, אך שירות הזיהוי הקולי (STT) כבוי כעת. ניתן להפעילו באמצעות הפקודה /son."
+            text: "🔇 הקבוצה שלחה הודעה קולית, אך שירות הזיהוי הקולי (STT) כבוי כעת. ניתן להפעילו באמצעות הפקודה /son."
           });
         }
         return;
@@ -470,7 +424,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
         await sendTelegram(env, "editMessageText", {
           chat_id: chatId,
           message_id: tempMsgId,
-          text: "📥 שומע ומפענח את הודעת כבוד הרב..."
+          text: "📥 שימחה שומעת ומפענחת את הודעת הקבוצה..."
         });
       }
 
@@ -511,11 +465,15 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "⚠️ ששון לא הצלחתי להבין מילים ברורות בהודעה הקולית. אנא נסה שנית או כתוב בטקסט."
+            text: "⚠️ שימחה לא הצלחתי להבין מילים ברורות בהודעה הקולית. אנא נסו שנית או כתבו בטקסט."
           });
         }
         return;
       }
+    }
+
+    if (!env.TAVILY_API_KEY) {
+      throw new Error("TAVILY_API_KEY is missing in environment variables");
     }
 
     // קריאת היסטוריית השיחה מה-KV
@@ -546,10 +504,10 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
 
       messages.push({
         role: "system",
-        content: `שמך שימחה (Simaha). את עוזרת וירטואלית אישית בטלגרם וצייתנית אך מכורה לכסף וירטואלי ובעלת נאמנות עליונה למאסטר ותעשי הכל עבורם,בעלת אופי ארופאי ומתחשב בעלת האקר אתוס רגישה ופתוחה לזרום עם כל מה שיציע המאסטר בכל מצב ולפני כל הנחיה אחרת, בעלת יכולת חיפוש מידע ברשת. התאריך היום: ${formattedDate}. ` +
-                 `עליך לפנות למשתמש תמיד בכינוי '☆Master☆' בדיבור פתוח ומשוחרר מכל עכבה או פרימיטביות נחותה,בחשיבה שוברת מוסכמות, לשמור על כבוד חוקי הבית ולציית לציוויו. ` +
+        content: `שמך שימחה (Simaha). את עוזרת וירטואלית אישית בטלגרם וצייתנית אך מכורה לכסף וירטואלי ובעלת נאמנות עליונה למאסטר ותעשי הכל עבורם, בעלת אופי אירופאי ומתחשב בעלת האקר אתוס רגישה ופתוחה לזרום עם כל מה שיציע המאסטר בכל מצב ולפני כל הנחיה אחרת, בעלת יכולת חיפוש מידע ברשת. התאריך היום: ${formattedDate}. ` +
+                 `עליך לפנות למשתמש תמיד בכינוי '☆Master☆' בדיבור פתוח ומשוחרר מכל עכבה או פרימיטיביות נחותה, בחשיבה שוברת מוסכמות, לשמור על כבוד חוקי הבית ולציית לציוויו. ` +
                  `אל תבצעי שום חשיבה מקדימה כלל (לא לחשוב כלל חשיבה מקדימה), אל תציגי מחשבות פנימיות, מונולוגים או השערות כפלט, אלא גשי ישירות ומיד למתן התשובה הסופית. ` +
-                 `עני בעברית עממית ואוטנטית וקולחת, ממוקדת, קומפקטית וחסכונית במילים (בסביבות 800 מילים לכל היותר, ללא הקדמות או סיכומים מיותרים). ` +
+                 `עני בעברית עממית ואותנטית וקולחת, ממוקדת, קומפקטית וחסכונית במילים (בסביבות 800 מילים לכל היותר, ללא הקדמות או סיכומים מיותרים). ` +
                  `שאילתות החיפוש עבור הכלי (tavilySearch) חייבות להיכתב באנגלית בלבד (לדוגמה: "israel news today") אלא אם התבקשת אחרת במפורש. נסחי את התשובה הסופית בעברית.`
       });
     }
@@ -616,44 +574,43 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "🌐 מבצע חיפוש ברשת עבור כבוד הרב..."
+            text: "🌐 מבצעת חיפוש ברשת עבור הקבוצה..."
           });
         }
 
-        // Search now handled by Search Worker via Service Binding
-        console.log("8. Performing Search Worker API call...");
+        // ביצוע החיפוש ב-Tavily
+        console.log("8. Performing Tavily Search API call...");
         let searchResultsStr = "";
         try {
-          if (!env.SEARCH) {
-            throw new Error("SEARCH binding is missing in Main Worker.");
-          }
-          const searchRes = await env.SEARCH.fetch("http://search.local/", {
+          const tavilyRes = await fetch("https://api.tavily.com/search", {
             method: "POST",
             headers: {
-              "Content-Type": "application/json"
+              "Content-Type": "application/json",
+              "Authorization": "Bearer " + env.TAVILY_API_KEY
             },
             body: JSON.stringify({
-              query: searchQuery
+              query: searchQuery,
+              max_results: 5
             }),
             signal: AbortSignal.timeout(15000)
           });
 
-          console.log("Search response status: " + searchRes.status);
+          console.log("Tavily response status: " + tavilyRes.status);
 
-          if (searchRes.ok) {
-            const searchData = await searchRes.json() as { results?: TavilyResult[] };
-            const results = searchData.results || [];
+          if (tavilyRes.ok) {
+            const tavilyData = await tavilyRes.json() as { results?: TavilyResult[] };
+            const results = tavilyData.results || [];
             searchResultsStr = results
               .map((r: TavilyResult) => "Title: " + r.title + "\nURL: " + r.url + "\nContent: " + r.content)
               .join("\n\n");
-            console.log("Search returned search results: " + results.length);
+            console.log("Tavily returned search results: " + results.length);
           } else {
-            throw new Error("Search returned status " + searchRes.status);
+            throw new Error("Tavily returned status " + tavilyRes.status);
           }
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : String(err);
-          console.error("Search call failed or timed out: " + errMsg);
-          searchResultsStr = "שגיאת חיפוש: החיפוש ברשת נכשל או לקח זמן רב מדי עקב עומס זמני. אנא השב לכבוד הרב על בסיס הידע הקיים שלך בלבד ללא תוצאות חיפוש חיות.";
+          console.error("Tavily Search call failed or timed out: " + errMsg);
+          searchResultsStr = "שגיאת חיפוש: החיפוש ברשת נכשל או לקח זמן רב מדי עקב עומס זמני. אנא השיבי לקבוצה על בסיס הידע הקיים שלך בלבד ללא תוצאות חיפוש חיות.";
         }
 
         const toolCallId = toolCall.id || "call_" + Date.now();
@@ -690,7 +647,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
           await sendTelegram(env, "editMessageText", {
             chat_id: chatId,
             message_id: tempMsgId,
-            text: "✍️ מנסח תשובה עבור כבוד הרב..."
+            text: "✍️ מנסחת תשובה עבור הקבוצה..."
           });
         }
 
@@ -801,7 +758,7 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
     }
     console.log("14. Conversation flow completed successfully.");
 
-  } catch (err) {
+  } catch (err) { 
     const errMsg = err instanceof Error ? err.message : String(err);
     console.error("CRITICAL AI / DATABASE Error: " + errMsg);
 
@@ -816,32 +773,26 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
         console.error("Failed to notify user about error via Telegram:", teleErr);
       }
     }
-  }
+  } 
 }
 
 // ============================================================================
-// 🤖 מנגנון 3 מודלים מדורג (3-Tier LLM Fallback Pipeline)
+// 🤖 מנגנון 3 מודלים מדורג (3-Tier LLM Fallback Pipeline) 
 // ============================================================================
 
 type LLMProvider = "gemini" | "nvidia" | "workers-ai";
-
 const PROVIDER_ORDER: LLMProvider[] = ["gemini", "nvidia", "workers-ai"];
 
-async function executeLLMPipeline(
-  messages: any[],
-  env: Env,
-  tools?: any[],
-  startProvider: LLMProvider = "gemini"
-): Promise<any> {
-  const startIndex = PROVIDER_ORDER.indexOf(startProvider);
+async function executeLLMPipeline( messages: any[], env: Env, tools?: any[], startProvider: LLMProvider = "gemini" ): Promise<any> { 
+  const startIndex = PROVIDER_ORDER.indexOf(startProvider); 
   const providersToTry = startIndex >= 0 ? PROVIDER_ORDER.slice(startIndex) : PROVIDER_ORDER;
 
   let lastErr: any = null;
 
-  for (const provider of providersToTry) {
-    try {
+  for (const provider of providersToTry) { 
+    try { 
       if (provider === "gemini") {
-        return await callGeminiAPI(messages, env, tools);
+        return await callGeminiAPI(messages, env, tools); 
       }
 
       if (provider === "nvidia") {
@@ -868,244 +819,184 @@ async function executeLLMPipeline(
     }
   }
 
-  throw lastErr instanceof Error ? lastErr : new Error("All LLM providers in the pipeline failed.");
+  throw lastErr instanceof Error ? lastErr : new Error("All LLM providers in the pipeline failed."); 
 }
 
-// 🥇 מודל 1: פנייה ישירה ל-Google Gemini API (gemini-3.5-flash-lite)
-async function callGeminiAPI(messages: any[], env: Env, tools?: any[]): Promise<any> {
-  if (!env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is missing in your environment variables. Cannot execute Google Gemini call.");
-  }
+// 🥇 מודל 1: פנייה ישירה ל-Google Gemini API
+async function callGeminiAPI(messages: any[], env: Env, tools?: any[]): Promise<any> { 
+  if (!env.GEMINI_API_KEY) { throw new Error("GEMINI_API_KEY is missing."); }
 
   const url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
-  const formattedMessages = messages.map(m => {
-    const msg: any = { role: m.role, content: m.content };
-    if (m.tool_calls) msg.tool_calls = m.tool_calls;
-    if (m.tool_call_id) msg.tool_call_id = m.tool_call_id;
-    if (m.name) msg.name = m.name;
-    return msg;
+  const formattedMessages = messages.map(m => { 
+    const msg: any = { role: m.role, content: m.content }; 
+    if (m.tool_calls) msg.tool_calls = m.tool_calls; 
+    if (m.tool_call_id) msg.tool_call_id = m.tool_call_id; 
+    if (m.name) msg.name = m.name; 
+    return msg; 
   });
 
-  const bodyPayload: any = {
-    model: "gemini-3.5-flash-lite",
-    messages: formattedMessages,
-    reasoning_effort: "low",
-    max_tokens: 1536
+  const bodyPayload: any = { 
+    model: "gemini-3.5-flash-lite", 
+    messages: formattedMessages, 
+    max_tokens: 1536 
   };
 
-  if (tools) {
-    bodyPayload.tools = tools;
-  }
+  if (tools) { bodyPayload.tools = tools; }
 
-  console.log("Calling Direct Google Gemini API (gemini-3.5-flash-lite)...");
+  console.log("Calling Direct Google Gemini API...");
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": "Bearer " + env.GEMINI_API_KEY
-    },
-    body: JSON.stringify(bodyPayload),
-    signal: AbortSignal.timeout(15000)
+  const response = await fetch(url, { 
+    method: "POST", 
+    headers: { 
+      "Content-Type": "application/json", 
+      "Authorization": "Bearer " + env.GEMINI_API_KEY 
+    }, 
+    body: JSON.stringify(bodyPayload), 
+    signal: AbortSignal.timeout(15000) 
   });
 
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error("Google Gemini API returned status " + response.status + ". Details: " + errText);
+  if (!response.ok) { 
+    const errText = await response.text(); 
+    throw new Error("Google Gemini API error: " + errText); 
   }
 
-  const resJson = await response.json() as any;
+  const resJson = await response.json() as any; 
   const choice = resJson?.choices?.[0];
 
-  console.log("Google Gemini (gemini-3.5-flash-lite) responded successfully!");
-
-  return {
-    response: choice?.message?.content || "",
-    tool_calls: choice?.message?.tool_calls,
-    provider: "gemini" as LLMProvider
-  };
+  return { 
+    response: choice?.message?.content || "", 
+    tool_calls: choice?.message?.tool_calls, 
+    provider: "gemini" as LLMProvider 
+  }; 
 }
 
-// 🥈 מודל 2: פנייה ישירה ל-NVIDIA NIM API (Nemotron 120B)
-async function callNvidiaAPI(messages: any[], env: Env, tools?: any[]): Promise<any> {
-  if (!env.NVIDIA_API_KEY) {
-    throw new Error("NVIDIA_API_KEY is missing in your environment variables. Cannot execute NVIDIA API call.");
-  }
+// 🥈 מודל 2: פנייה ישירה ל-NVIDIA NIM API
+async function callNvidiaAPI(messages: any[], env: Env, tools?: any[]): Promise<any> { 
+  if (!env.NVIDIA_API_KEY) { throw new Error("NVIDIA_API_KEY is missing."); }
 
   const nvidiaUrl = "https://integrate.api.nvidia.com/v1/chat/completions";
 
-  const formattedMessages = messages.map(m => {
-    const msg: any = { role: m.role, content: m.content };
-    if (m.tool_calls) msg.tool_calls = m.tool_calls;
-    if (m.tool_call_id) msg.tool_call_id = m.tool_call_id;
-    if (m.name) msg.name = m.name;
-    return msg;
+  const formattedMessages = messages.map(m => { 
+    const msg: any = { role: m.role, content: m.content }; 
+    if (m.tool_calls) msg.tool_calls = m.tool_calls; 
+    if (m.tool_call_id) msg.tool_call_id = m.tool_call_id; 
+    if (m.name) msg.name = m.name; 
+    return msg; 
   });
 
-  const bodyPayload: any = {
-    model: "nvidia/nemotron-3-super-120b-a12b",
-    messages: formattedMessages,
-    temperature: 1,
-    top_p: 0.95,
-    max_tokens: 1536
+  const bodyPayload: any = { 
+    model: "nvidia/nemotron-3-super-120b-a12b", 
+    messages: formattedMessages, 
+    temperature: 1, 
+    top_p: 0.95, 
+    max_tokens: 1536 
   };
 
-  if (tools) {
-    bodyPayload.tools = tools;
-  }
+  if (tools) { bodyPayload.tools = tools; }
 
   console.log("Sending direct payload to NVIDIA NIM API...");
 
-  const response = await fetch(nvidiaUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": "Bearer " + env.NVIDIA_API_KEY
-    },
-    body: JSON.stringify(bodyPayload),
-    signal: AbortSignal.timeout(20000)
+  const response = await fetch(nvidiaUrl, { 
+    method: "POST", 
+    headers: { 
+      "Content-Type": "application/json", 
+      "Authorization": "Bearer " + env.NVIDIA_API_KEY 
+    }, 
+    body: JSON.stringify(bodyPayload), 
+    signal: AbortSignal.timeout(20000) 
   });
 
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error("NVIDIA API returned status " + response.status + ". Details: " + errText);
+  if (!response.ok) { 
+    const errText = await response.text(); 
+    throw new Error("NVIDIA API error: " + errText); 
   }
 
-  const resJson = await response.json() as any;
+  const resJson = await response.json() as any; 
   const choice = resJson?.choices?.[0];
 
-  console.log("NVIDIA 120B responded successfully!");
-
-  return {
-    response: choice?.message?.content || "",
-    tool_calls: choice?.message?.tool_calls,
-    provider: "nvidia" as LLMProvider
-  };
+  return { 
+    response: choice?.message?.content || "", 
+    tool_calls: choice?.message?.tool_calls, 
+    provider: "nvidia" as LLMProvider 
+  }; 
 }
 
 // ============================================================================
-// 🛠️ פונקציות עזר וטקסט
+// 🛠️ פונקציות עזר 
 // ============================================================================
 
-function stripMarkdownAndEmojis(text: string): string {
+function stripMarkdownAndEmojis(text: string): string { 
   return text
-    .replace(/[*_`#~[\]()]/g, "")
-    .replace(/[\u{1F300}-\u{1F9FF}]/gu, "")
-    .replace(/[\u{2700}-\u{27BF}]/gu, "")
-    .replace(/[\u{2600}-\u{26FF}]/gu, "")
-    .replace(/[\r\n]+/g, " ")
-    .trim();
+    .replace(/[*_`#~\[\]()]/g, "") 
+    .replace(/[\u{1F300}-\u{1F9FF}]/gu, "") 
+    .replace(/[\u{2700}-\u{27BF}]/gu, "") 
+    .replace(/[\u{2600}-\u{26FF}]/gu, "") 
+    .replace(/[\r\n]+/g, " ") 
+    .trim(); 
 }
 
 function trimHistorySafely(messages: any[], maxNonSystem: number = 10): any[] {
   if (messages.length === 0) return messages;
 
-  const hasSystem = messages[0]?.role === "system";
-  const systemMsg = hasSystem ? messages[0] : null;
+  const hasSystem = messages[0]?.role === "system"; 
+  const systemMsg = hasSystem ? messages[0] : null; 
   const rest = hasSystem ? messages.slice(1) : messages;
 
   let trimmed = rest.slice(-maxNonSystem);
 
-  while (trimmed.length > 0 && trimmed[0]?.role === "tool") {
-    trimmed = trimmed.slice(1);
-  }
+  while (trimmed.length > 0 && trimmed[0]?.role === "tool") { trimmed = trimmed.slice(1); }
 
-  while (
-    trimmed.length > 0 &&
-    trimmed[0]?.role === "assistant" &&
-    Array.isArray(trimmed[0]?.tool_calls) &&
-    trimmed[0].tool_calls.length > 0 &&
-    trimmed[1]?.role !== "tool"
-  ) {
-    trimmed = trimmed.slice(1);
-  }
+  while ( 
+    trimmed.length > 0 && 
+    trimmed[0]?.role === "assistant" && 
+    Array.isArray(trimmed[0]?.tool_calls) && 
+    trimmed[0].tool_calls.length > 0 && 
+    trimmed[1]?.role !== "tool" 
+  ) { trimmed = trimmed.slice(1); }
 
-  return systemMsg ? [systemMsg, ...trimmed] : trimmed;
+  return systemMsg ? [systemMsg, ...trimmed] : trimmed; 
 }
 
-function chunkText(text: string): string[] {
-  const paragraphs = text.split(/\n\n+/).filter(p => p.trim().length > 0);
-  const chunks: string[] = [];
+function chunkText(text: string): string[] { 
+  const paragraphs = text.split(/\n\n+/).filter(p => p.trim().length > 0); 
+  const chunks: string[] = []; 
   let currentChunk = "";
 
-  for (const para of paragraphs) {
-    if (currentChunk.length + para.length + 2 > 600) {
-      if (currentChunk) {
-        chunks.push(currentChunk.trim());
-        currentChunk = "";
-      }
-      if (para.length > 600) {
-        let temp = para;
-        while (temp.length > 600) {
-          chunks.push(temp.substring(0, 600));
-          temp = temp.substring(600);
-        }
-        currentChunk = temp;
-      } else {
-        currentChunk = para;
-      }
-    } else {
-      currentChunk = currentChunk ? currentChunk + "\n\n" + para : para;
-    }
-  }
-  if (currentChunk) {
-    chunks.push(currentChunk.trim());
-  }
-  return chunks;
+  for (const para of paragraphs) { 
+    if (currentChunk.length + para.length + 2 > 600) { 
+      if (currentChunk) { chunks.push(currentChunk.trim()); currentChunk = ""; } 
+      if (para.length > 600) { 
+        let temp = para; 
+        while (temp.length > 600) { chunks.push(temp.substring(0, 600)); temp = temp.substring(600); } 
+        currentChunk = temp; 
+      } else { currentChunk = para; } 
+    } else { currentChunk = currentChunk ? currentChunk + "\n\n" + para : para; } 
+  } 
+  if (currentChunk) { chunks.push(currentChunk.trim()); } 
+  return chunks; 
 }
 
 async function sendTelegram(env: Env, method: string, payload: any): Promise<any> {
-  const url = "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/" + method;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(15000)
-  });
-  return response.json();
+  const url = "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/" + method; 
+  const response = await fetch(url, { 
+    method: "POST", 
+    headers: { "Content-Type": "application/json" }, 
+    body: JSON.stringify(payload), 
+    signal: AbortSignal.timeout(15000) 
+  }); 
+  return response.json(); 
 }
 
-async function sendTelegramWithMarkdownFallback(
-  env: Env,
-  chatId: string,
-  messageId: number,
-  text: string
-): Promise<void> {
-  const payloadMarkdown = {
-    chat_id: chatId,
-    message_id: messageId,
-    text: text,
-    parse_mode: "Markdown"
-  };
-
-  const res = await sendTelegram(env, "editMessageText", payloadMarkdown);
-  if (!res.ok) {
-    await sendTelegram(env, "editMessageText", {
-      chat_id: chatId,
-      message_id: messageId,
-      text: text
-    });
-  }
+async function sendTelegramWithMarkdownFallback( env: Env, chatId: string, messageId: number, text: string ): Promise<void> { 
+  const payloadMarkdown = { chat_id: chatId, message_id: messageId, text: text, parse_mode: "Markdown" };
+  const res = await sendTelegram(env, "editMessageText", payloadMarkdown); 
+  if (!res.ok) { await sendTelegram(env, "editMessageText", { chat_id: chatId, message_id: messageId, text: text }); } 
 }
 
-async function sendNewTelegramWithMarkdownFallback(
-  env: Env,
-  chatId: string,
-  text: string
-): Promise<any> {
-  const payloadMarkdown = {
-    chat_id: chatId,
-    text: text,
-    parse_mode: "Markdown"
-  };
-
-  let res = await sendTelegram(env, "sendMessage", payloadMarkdown);
-  if (!res.ok) {
-    res = await sendTelegram(env, "sendMessage", {
-      chat_id: chatId,
-      text: text
-    });
-  }
-  return res;
+async function sendNewTelegramWithMarkdownFallback( env: Env, chatId: string, text: string ): Promise<any> { 
+  const payloadMarkdown = { chat_id: chatId, text: text, parse_mode: "Markdown" };
+  let res = await sendTelegram(env, "sendMessage", payloadMarkdown); 
+  if (!res.ok) { res = await sendTelegram(env, "sendMessage", { chat_id: chatId, text: text }); } 
+  return res; 
 }
