@@ -1,7 +1,8 @@
 # Change the name here to the name of your own workers.
 name = 'databota1'
 workers_dev = true
-compatibility_date = "2026-04-12compatibility_flags = ["nodejs_compat_v2"]
+compatibility_date = "2026-04-12"
+compatibility_flags = ["nodejs_compat_v2"]
 
 # Deploy dist
 main = 'packages/apps/workers-mk2/dist/index.js'   # Default use of dist/index.js
