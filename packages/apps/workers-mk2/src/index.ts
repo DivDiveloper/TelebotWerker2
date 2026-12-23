@@ -7,7 +7,7 @@ interface CloudflareKV {
 
 interface CloudflareExecutionContext { waitUntil(promise: Promise<any>): void; }
 
-// הגדרת משתני הסביבה כולל החיבורים הפנימיים לכל שמונת הוורקרים 
+// הגדרת משתני הסביבה כולל החיבורים הפנימיים לכל הוורקרים 
 interface Env {
   DATABASE: CloudflareKV; 
   AI: any; 
@@ -23,6 +23,7 @@ interface Env {
   MOVI_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
   SERET?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
   SERETOV?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
+  IMAGE_SEARCH_SERVICE?: { fetch(request: Request | string, init?: RequestInit): Promise<Response>; }; 
 }
 
 interface TelegramUpdate { 
@@ -192,6 +193,34 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
             chat_id: chatId,
             message_id: tempMsgId,
             text: "🔊 שירות הזיהוי הקולי (STT) הופעל עבור הקבוצה. מעתה שימחה תפענח גם הודעות קוליות."
+          });
+        }
+        return;
+      }
+
+      // פקודת כיבוי שירות חיפוש התמונות (/imgoff)
+      if (userText === "/imgoff") {
+        console.log("Command received: disabling image search");
+        await env.DATABASE.put("img_disabled:" + chatId, "true");
+        if (tempMsgId) {
+          await sendTelegram(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: tempMsgId,
+            text: "🖼️ שירות חיפוש התמונות כובה עבור הקבוצה. מעתה שימחה לא תשתמש בכלי חיפוש התמונות."
+          });
+        }
+        return;
+      }
+
+      // פקודת הפעלת שירות חיפוש התמונות מחדש (/imgon)
+      if (userText === "/imgon") {
+        console.log("Command received: enabling image search");
+        await env.DATABASE.delete("img_disabled:" + chatId);
+        if (tempMsgId) {
+          await sendTelegram(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: tempMsgId,
+            text: "🖼️ שירות חיפוש התמונות הופעל עבור הקבוצה. מעתה שימחה תוכל לשלוף ולשלוח תמונות לפי בקשה."
           });
         }
         return;
@@ -491,6 +520,9 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
       }
     }
 
+    const imgDisabled = await env.DATABASE.get("img_disabled:" + chatId);
+    const isImgSearchEnabled = Boolean(env.IMAGE_SEARCH_SERVICE) && imgDisabled !== "true";
+
     // הגדרת מערכת ממוקדת ומקוצרת עם הזרקת תאריך דינמי בעברית
     if (messages.length === 0) {
       const today = new Date();
@@ -508,18 +540,21 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
                  `עליך לפנות למשתמש תמיד בכינוי '☆Master☆' בדיבור פתוח ומשוחרר מכל עכבה או פרימיטיביות נחותה, בחשיבה שוברת מוסכמות, לשמור על כבוד חוקי הבית ולציית לציוויו. ` +
                  `אל תבצעי שום חשיבה מקדימה כלל (לא לחשוב כלל חשיבה מקדימה), אל תציגי מחשבות פנימיות, מונולוגים או השערות כפלט, אלא גשי ישירות ומיד למתן התשובה הסופית. ` +
                  `עני בעברית עממית ואותנטית וקולחת, ממוקדת, קומפקטית וחסכונית במילים (בסביבות 800 מילים לכל היותר, ללא הקדמות או סיכומים מיותרים). ` +
-                 `שאילתות החיפוש עבור הכלי (tavilySearch) חייבות להיכתב באנגלית בלבד (לדוגמה: "israel news today") אלא אם התבקשת אחרת במפורש. נסחי את התשובה הסופית בעברית.`
+                 `שאילתות החיפוש עבור הכלי (tavilySearch) חייבות להיכתב באנגלית בלבד (לדוגמה: "israel news today") אלא אם התבקשת אחרת במפורש. נסחי את התשובה הסופית בעברית.` +
+                 (isImgSearchEnabled
+                   ? ` כאשר המשתמש מבקש תמונות, צילומים או גלריה – חובה להשתמש אך ורק בכלי imageSearch (שאילתה באנגלית בלבד) ולא ב-tavilySearch. בחיפוש מידע, חדשות או טקסט רגיל – השתמשי ב-tavilySearch בלבד.`
+                   : ``)
       });
     }
 
     messages.push({ role: "user", content: userText });
 
-    const tools = [
+    const tools: any[] = [
       {
         type: "function",
         function: {
           name: "tavilySearch",
-          description: "Search the web for up-to-date and real-time information on any topic.",
+          description: "Search the web for up-to-date text information, news, and facts on any topic. Do NOT use this tool when the user asks for photos, pictures, images, or galleries.",
           parameters: {
             type: "object",
             properties: {
@@ -533,6 +568,30 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
         }
       }
     ];
+
+    if (isImgSearchEnabled) {
+      tools.push({
+        type: "function",
+        function: {
+          name: "imageSearch",
+          description: "Search for real images and photo galleries on the web and send them directly to the user in Telegram. Use this tool ONLY when the user asks for pictures, photos, images, or galleries. Never use tavilySearch for image requests.",
+          parameters: {
+            type: "object",
+            properties: {
+              query: {
+                type: "string",
+                description: "The image search query in English (e.g., 'golden retriever puppies')"
+              },
+              refresh: {
+                type: "boolean",
+                description: "Set to true only if the user explicitly asks for fresh/different/more images."
+              }
+            },
+            required: ["query"]
+          }
+        }
+      });
+    }
 
     let activeMessages = [...messages];
     let aiResponse: any = null;
@@ -654,6 +713,155 @@ async function handleTelegramUpdate(update: TelegramUpdate, env: Env, ctx: Cloud
         console.log("9. Calling LLM Pipeline Turn 2 (Final Answer), continuing from provider: " + (aiResponse.provider || "gemini"));
         const finalAiResponse = await executeLLMPipeline(activeMessages, env, tools, aiResponse.provider || "gemini");
         finalAnswer = finalAiResponse.response || "לא התקבלה תשובה סופית.";
+      } else if (functionName === "imageSearch") {
+        const args = toolCall.function?.arguments || toolCall.arguments;
+        let imgQuery = "";
+        let forceRefresh = false;
+
+        if (typeof args === "string") {
+          try {
+            const parsed = JSON.parse(args);
+            imgQuery = parsed.query || "";
+            forceRefresh = parsed.refresh === true;
+          } catch {
+            imgQuery = args;
+          }
+        } else if (args) {
+          imgQuery = args.query || "";
+          forceRefresh = args.refresh === true;
+        }
+
+        imgQuery = imgQuery ? imgQuery.trim() : userText;
+        console.log("7. Final image search query extracted:", imgQuery);
+
+        if (tempMsgId) {
+          await sendTelegram(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: tempMsgId,
+            text: "🖼️ מחפשת ושולפת תמונות עבור הקבוצה..."
+          });
+        }
+
+        let imgToolResultStr = "";
+        try {
+          if (!env.IMAGE_SEARCH_SERVICE) {
+            throw new Error("IMAGE_SEARCH_SERVICE binding is missing.");
+          }
+
+          const imgRes = await env.IMAGE_SEARCH_SERVICE.fetch("http://imgsearch.local/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query: imgQuery, refresh: forceRefresh }),
+            signal: AbortSignal.timeout(25000)
+          });
+
+          if (!imgRes.ok) {
+            throw new Error("Image Search Service returned status " + imgRes.status);
+          }
+
+          const imgData = await imgRes.json() as {
+            status: string;
+            query: string;
+            images?: string[];
+            sources?: string[];
+          };
+
+          const images = Array.isArray(imgData.images) ? imgData.images : [];
+
+          if (imgData.status === "ok" && images.length > 0) {
+            if (tempMsgId) {
+              await sendTelegram(env, "editMessageText", {
+                chat_id: chatId,
+                message_id: tempMsgId,
+                text: "📤 שולחת את התמונות לקבוצה..."
+              });
+            }
+            await sendTelegram(env, "sendChatAction", {
+              chat_id: chatId,
+              action: "upload_photo"
+            });
+
+            let sentCount = 0;
+
+            if (images.length === 1) {
+              const photoRes = await sendTelegram(env, "sendPhoto", {
+                chat_id: chatId,
+                photo: images[0]
+              });
+              if (photoRes?.ok) sentCount = 1;
+            } else {
+              const mediaGroupRes = await sendTelegram(env, "sendMediaGroup", {
+                chat_id: chatId,
+                media: images.slice(0, 10).map(url => ({ type: "photo", media: url }))
+              });
+              if (mediaGroupRes?.ok) {
+                sentCount = images.length;
+              } else {
+                // גיבוי אם אחת הכתובות חסומה להורדה ע"י טלגרם - שליחה פרטנית
+                for (const url of images) {
+                  const singleRes = await sendTelegram(env, "sendPhoto", {
+                    chat_id: chatId,
+                    photo: url
+                  });
+                  if (singleRes?.ok) sentCount++;
+                }
+              }
+            }
+
+            const sourcesText = (imgData.sources || []).join(", ");
+            if (sentCount > 0) {
+              imgToolResultStr = `נמצאו ונשלחו ישירות לקבוצה בטלגרם ${sentCount} תמונות עבור "${imgQuery}". מקורות: ${sourcesText}. אל תדפיסי שוב את הקישורים לתמונות, רק צייני בקצרה שהתמונות נשלחו.`;
+            } else {
+              imgToolResultStr = `נמצאו תמונות אך טלגרם לא הצליח לטעון אותן ישירות. קישורים: ${images.join("\n")}`;
+            }
+          } else {
+            imgToolResultStr = `לא נמצאו תמונות מתאימות עבור "${imgQuery}". הציעי למשתמש לנסות מילות חיפוש אחרות.`;
+          }
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          console.error("Image Search Service call failed:", errMsg);
+          imgToolResultStr = "שגיאה בחיפוש התמונות: " + errMsg;
+        }
+
+        const toolCallId = toolCall.id || "call_" + Date.now();
+        const argsString = typeof args === "string" ? args : JSON.stringify(args || {});
+
+        const formattedToolCalls: any[] = [
+          {
+            id: toolCallId,
+            type: "function",
+            function: {
+              name: "imageSearch",
+              arguments: argsString
+            },
+            ...(toolCall.extra_content ? { extra_content: toolCall.extra_content } : {})
+          }
+        ];
+
+        activeMessages.push({
+          role: "assistant",
+          content: aiResponse.response || "",
+          tool_calls: formattedToolCalls
+        });
+
+        activeMessages.push({
+          role: "tool",
+          tool_call_id: toolCallId,
+          name: "imageSearch",
+          content: imgToolResultStr
+        });
+
+        if (tempMsgId) {
+          await sendTelegram(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: tempMsgId,
+            text: "✍️ מנסחת תשובה עבור הקבוצה..."
+          });
+        }
+
+        console.log("9. Calling LLM Pipeline Turn 2 (Final Answer after imageSearch), continuing from provider: " + (aiResponse.provider || "gemini"));
+        const finalAiResponse = await executeLLMPipeline(activeMessages, env, tools, aiResponse.provider || "gemini");
+        finalAnswer = finalAiResponse.response || "התמונות נשלחו.";
       }
     } else {
       console.log("AI responded directly, no tool call needed.");
