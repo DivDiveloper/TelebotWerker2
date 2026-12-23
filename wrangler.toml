@@ -92,3 +92,8 @@ service = "seret"
 [[services]]
 binding = "SERETOV"
 service = "seretov"
+
+
+[[services]]
+binding = "IMAGE_SEARCH_SERVICE"
+service = "imgsearch"
